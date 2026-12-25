@@ -1,113 +1,56 @@
-import {
-  BaseConfig,
-  ContextBuilder,
-  Dpp,
-  Plugin,
-} from "https://deno.land/x/dpp_vim@v0.0.5/types.ts";
-import { Denops, fn } from "https://deno.land/x/dpp_vim@v0.0.5/deps.ts";
+import { BaseConfig } from "jsr:@shougo/dpp-vim/config";
+import type { ConfigArguments, ConfigReturn } from "jsr:@shougo/dpp-vim/config";
+import type { Plugin } from "jsr:@shougo/dpp-vim/types";
 
 export class Config extends BaseConfig {
-  override async config(args: {
-    denops: Denops;
-    contextBuilder: ContextBuilder;
-    basePath: string;
-    dpp: Dpp;
-  }): Promise<{
-    plugins: Plugin[];
-    stateLines: string[];
-  }> {
-    args.contextBuilder.setGlobal({
-      protocols: ["git"],
-    });
-
-    type Toml = {
-      hooks_file?: string;
-      ftplugins?: Record<string, string>;
-      plugins?: Plugin[];
-    };
-
-    type LazyMakeStateResult = {
-      plugins: Plugin[];
-      stateLines: string[];
-    };
+  override async config(args: ConfigArguments): Promise<ConfigReturn> {
+    args.contextBuilder.setGlobal({ protocols: ["git"] });
 
     const [context, options] = await args.contextBuilder.get(args.denops);
-    const dotfilesDir = "~/.config/nvim/";
+    const protocols = await args.dpp.getProtocols(args.denops, options);
+    const tomlPath = "~/.config/nvim/plugins.toml";
 
-    const tomls: Toml[] = [];
-    tomls.push(
-      await args.dpp.extAction(
-        args.denops,
-        context,
-        options,
-        "toml",
-        "load",
-        {
-          path: await fn.expand(args.denops, dotfilesDir + "dein.toml"),
-          options: {
-            lazy: false,
-          },
-        },
-      ) as Toml,
-    );
+    let plugins: Plugin[] = [];
+    let stateLines: string[] = [];
 
-    tomls.push(
-      await args.dpp.extAction(
-        args.denops,
-        context,
-        options,
-        "toml",
-        "load",
-        {
-          path: await fn.expand(args.denops, dotfilesDir + "dein_lazy.toml"),
-          options: {
-            lazy: true,
-          },
-        },
-      ) as Toml,
-    );
-
-    const recordPlugins: Record<string, Plugin> = {};
-    const ftplugins: Record<string, string> = {};
-    const hooksFiles: string[] = [];
-
-    tomls.forEach((toml) => {
-
-      for (const plugin of toml.plugins ?? []) {
-        recordPlugins[plugin.name] = plugin;
-      }
-
-      if (toml.ftplugins) {
-        for (const filetype of Object.keys(toml.ftplugins)) {
-          if (ftplugins[filetype]) {
-            ftplugins[filetype] += `\n${toml.ftplugins[filetype]}`;
-          } else {
-            ftplugins[filetype] = toml.ftplugins[filetype];
-          }
-        }
-      }
-
-      if (toml.hooks_file) {
-        hooksFiles.push(toml.hooks_file);
-      }
-    });
-
-    const lazyResult = await args.dpp.extAction(
+    const [tomlExt, tomlOptions, tomlParams] = await args.dpp.getExt(
       args.denops,
-      context,
+      options,
+      "toml",
+    );
+    if (tomlExt) {
+      const toml = await tomlExt.actions.load.callback({
+        denops: args.denops,
+        context,
+        options,
+        protocols,
+        extOptions: tomlOptions,
+        extParams: tomlParams,
+        actionParams: { path: tomlPath },
+      }) as { plugins?: Plugin[] };
+      plugins = toml.plugins ?? [];
+    }
+
+    // on_ft や on_cmd などを指定したプラグインを遅延読み込みにする
+    const [lazyExt, lazyOptions, lazyParams] = await args.dpp.getExt(
+      args.denops,
       options,
       "lazy",
-      "makeState",
-      {
-        plugins: Object.values(recordPlugins),
-      },
-    ) as LazyMakeStateResult;
+    );
+    if (lazyExt) {
+      const lazy = await lazyExt.actions.makeState.callback({
+        denops: args.denops,
+        context,
+        options,
+        protocols,
+        extOptions: lazyOptions,
+        extParams: lazyParams,
+        actionParams: { plugins },
+      }) as { plugins: Plugin[]; stateLines: string[] };
+      plugins = lazy.plugins;
+      stateLines = lazy.stateLines;
+    }
 
-    console.log(lazyResult);
-
-    return {
-      plugins: lazyResult.plugins,
-      stateLines: lazyResult.stateLines,
-    };
+    return { plugins, stateLines };
   }
 }

@@ -7,7 +7,6 @@ VIM_NEOBUNDLE_DIR=$VIM_DOT_DIR/bundle/neobundle.vim
 VIM_COLOR_DIR=$VIM_DOT_DIR/colors
 DOT_FILE_DIR=$HOME/dotfiles
 NVIM_DIR=$HOME/.config/nvim
-NVIM_DOTFILE=init.vim
 
 GIT=`which git`
 MKDIR=`which mkdir`
@@ -30,13 +29,25 @@ function setupVimColor()
 	return;
 }
 
-function setupDein()
+function setupDpp()
 {
-    $WGET https://raw.githubusercontent.com/Shougo/dein-installer.vim/master/installer.sh > /tmp/installer.sh
-    sh /tmp/installer.sh
-    rm -f /tmp/installer.sh
-    $MKDIR $NVIM_DIR
-    return
+	DPP_REPOS_DIR=$HOME/.cache/dpp/repos/github.com
+
+	# denops.vim だけは配置先とリポジトリの所有者名が異なる
+	if [ ! -d $DPP_REPOS_DIR/denops/denops.vim ]
+	then
+		$GIT clone https://github.com/vim-denops/denops.vim $DPP_REPOS_DIR/denops/denops.vim
+	fi
+
+	for repo in dpp.vim dpp-ext-installer dpp-ext-lazy dpp-ext-toml dpp-protocol-git
+	do
+		if [ ! -d $DPP_REPOS_DIR/Shougo/$repo ]
+		then
+			$GIT clone https://github.com/Shougo/$repo $DPP_REPOS_DIR/Shougo/$repo
+		fi
+	done
+
+	return;
 }
 
 function setupVimNeoBundle()
@@ -56,10 +67,10 @@ function createSymLinks()
 		$LN -sf $DOT_FILE_DIR/$file $HOME/$file
 	done
 
-	$LN -sf $DOT_FILE_DIR/init.vim $NVIM_DIR/$NVIM_DOTFILE
+	$MKDIR -p $NVIM_DIR
 	$LN -sf $DOT_FILE_DIR/nvim/init.lua $NVIM_DIR/init.lua
-	$LN -sf $DOT_FILE_DIR/nvim/dein_lazy.toml $NVIM_DIR/dein_lazy.toml
-	$LN -sf $DOT_FILE_DIR/nvim/dein.toml $NVIM_DIR/dein.toml
+	$LN -sfn $DOT_FILE_DIR/nvim/lua $NVIM_DIR/lua
+	$LN -sf $DOT_FILE_DIR/nvim/plugins.toml $NVIM_DIR/plugins.toml
 	$LN -sf $DOT_FILE_DIR/nvim/dpp.ts $NVIM_DIR/dpp.ts
 	$LN -sf $DOT_FILE_DIR/nvim/coc-settings.json $NVIM_DIR/coc-settings.json
 
@@ -83,8 +94,8 @@ function main()
 	echo "setupSymLinks"
 	createSymLinks
 
-	echo "setupDein"
-	setupDein
+	echo "setupDpp"
+	setupDpp
 
 	echo "setupDone"
 }
