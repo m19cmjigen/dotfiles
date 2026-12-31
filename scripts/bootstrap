@@ -1,97 +1,115 @@
 #!/bin/zsh
+# dotfiles のセットアップ。何度実行しても同じ結果になる。
 
-DOT_FILES=(.profile .gemrc .vimrc .gitconfig .zshrc )
+set -eu
 
-VIM_DOT_DIR=$HOME/.vim
-VIM_NEOBUNDLE_DIR=$VIM_DOT_DIR/bundle/neobundle.vim
-VIM_COLOR_DIR=$VIM_DOT_DIR/colors
-DOT_FILE_DIR=$HOME/dotfiles
+DOT_FILES=(.profile .gemrc .vimrc .gitconfig .zshrc)
+NVIM_FILES=(init.lua lua plugins.toml dpp.ts coc-settings.json)
+
+DOT_FILE_DIR=${0:A:h:h}
 NVIM_DIR=$HOME/.config/nvim
+VIM_COLOR_DIR=$HOME/.vim/colors
+DPP_REPOS_DIR=$HOME/.cache/dpp/repos/github.com
+TIMESTAMP=$(date +%Y%m%d%H%M%S)
 
-GIT=`which git`
-MKDIR=`which mkdir`
-WGET=`which wget`
-LN=`which ln`
-
-function setupVimColor()
+function checkCommands()
 {
-	if [ ! -d $VIM_COLOR_DIR ]
-	then
-		$MKDIR -p $VIM_COLOR_DIR
-	fi
-
-	# molokai.vim
-	if [ ! -e "$VIM_COLOR_DIR/molokai.vim" ]
-	then
-		$WGET https://raw.github.com/tomasr/molokai/master/colors/molokai.vim -O $VIM_COLOR_DIR/molokai.vim
-	fi
-
-	return;
-}
-
-function setupDpp()
-{
-	DPP_REPOS_DIR=$HOME/.cache/dpp/repos/github.com
-
-	# denops.vim だけは配置先とリポジトリの所有者名が異なる
-	if [ ! -d $DPP_REPOS_DIR/denops/denops.vim ]
-	then
-		$GIT clone https://github.com/vim-denops/denops.vim $DPP_REPOS_DIR/denops/denops.vim
-	fi
-
-	for repo in dpp.vim dpp-ext-installer dpp-ext-lazy dpp-ext-toml dpp-protocol-git
+	local cmd
+	for cmd in git curl
 	do
-		if [ ! -d $DPP_REPOS_DIR/Shougo/$repo ]
+		if ! command -v $cmd > /dev/null
 		then
-			$GIT clone https://github.com/Shougo/$repo $DPP_REPOS_DIR/Shougo/$repo
+			echo "エラー: $cmd が見つかりません。インストールしてから再実行してください" >&2
+			exit 1
 		fi
 	done
-
-	return;
 }
 
-function setupVimNeoBundle()
+# リンクを張る。リンクではない既存ファイルは上書きせず退避する
+function link()
 {
-	if [ ! -d $VIM_NEOBUNDLE_DIR ]
+	local src=$1 dest=$2
+
+	if [[ ! -e $src ]]
 	then
-		$GIT clone git@github.com:Shougo/neobundle.vim.git $VIM_NEOBUNDLE_DIR
+		echo "エラー: $src がありません" >&2
+		exit 1
 	fi
-	
-	return;
+
+	if [[ -e $dest && ! -L $dest ]]
+	then
+		echo "  退避: $dest -> $dest.backup.$TIMESTAMP"
+		mv $dest $dest.backup.$TIMESTAMP
+	fi
+	ln -sfn $src $dest
+}
+
+# 途中で失敗しても、不完全なリポジトリを残さない
+function cloneRepo()
+{
+	local url=$1 dest=$2
+
+	if [[ -d $dest ]]
+	then
+		return 0
+	fi
+	mkdir -p ${dest:h}
+	rm -rf $dest.tmp
+	git clone $url $dest.tmp
+	mv $dest.tmp $dest
+}
+
+function setupVim()
+{
+	local molokai=$VIM_COLOR_DIR/molokai.vim
+
+	# .vimrc の backupdir / directory で使う
+	mkdir -p $HOME/.backup $VIM_COLOR_DIR
+
+	if [[ ! -e $molokai ]]
+	then
+		curl -fsSL https://raw.githubusercontent.com/tomasr/molokai/master/colors/molokai.vim -o $molokai.tmp
+		mv $molokai.tmp $molokai
+	fi
 }
 
 function createSymLinks()
 {
+	local file
+
 	for file in $DOT_FILES
 	do
-		$LN -sf $DOT_FILE_DIR/$file $HOME/$file
+		link $DOT_FILE_DIR/$file $HOME/$file
 	done
 
-	$MKDIR -p $NVIM_DIR
-	$LN -sf $DOT_FILE_DIR/nvim/init.lua $NVIM_DIR/init.lua
-	$LN -sfn $DOT_FILE_DIR/nvim/lua $NVIM_DIR/lua
-	$LN -sf $DOT_FILE_DIR/nvim/plugins.toml $NVIM_DIR/plugins.toml
-	$LN -sf $DOT_FILE_DIR/nvim/dpp.ts $NVIM_DIR/dpp.ts
-	$LN -sf $DOT_FILE_DIR/nvim/coc-settings.json $NVIM_DIR/coc-settings.json
-
-	return;
-		
+	mkdir -p $NVIM_DIR
+	for file in $NVIM_FILES
+	do
+		link $DOT_FILE_DIR/nvim/$file $NVIM_DIR/$file
+	done
 }
 
-function setupDir()
+function setupDpp()
 {
-    $MKDIR $HOME/.backup
+	local repo
+
+	# denops.vim だけは配置先とリポジトリの所有者名が異なる
+	cloneRepo https://github.com/vim-denops/denops.vim $DPP_REPOS_DIR/denops/denops.vim
+
+	for repo in dpp.vim dpp-ext-installer dpp-ext-lazy dpp-ext-toml dpp-protocol-git
+	do
+		cloneRepo https://github.com/Shougo/$repo $DPP_REPOS_DIR/Shougo/$repo
+	done
 }
 
 function main()
 {
-	echo "setupVimColor"
-	setupVimColor
+	checkCommands
 
-	echo "setupVimNeoBundle"
-	setupVimNeoBundle
+	echo "setupVim"
+	setupVim
 
-	echo "setupSymLinks"
+	echo "createSymLinks"
 	createSymLinks
 
 	echo "setupDpp"
@@ -99,7 +117,5 @@ function main()
 
 	echo "setupDone"
 }
-
-
 
 main

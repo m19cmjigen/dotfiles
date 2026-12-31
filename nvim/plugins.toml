@@ -1,0 +1,41 @@
+# 追加手順: 保存 → 再起動 → :DppInstall → 再起動（更新は :DppUpdate）
+# 各プラグインの設定は lua/plugins.lua に書く。
+
+# 言語サーバー
+[[plugins]]
+repo = 'neovim/nvim-lspconfig'
+
+[[plugins]]
+repo = 'mason-org/mason.nvim'
+
+[[plugins]]
+repo = 'mfussenegger/nvim-jdtls'
+
+[[plugins]]
+repo = 'JavaHello/spring-boot.nvim'
+
+# 補完
+[[plugins]]
+repo = 'saghen/blink.cmp'
+rev = 'v1.10.2'
+merged = false
+
+# 整形
+[[plugins]]
+repo = 'stevearc/conform.nvim'
+
+# 構文ハイライト
+[[plugins]]
+repo = 'nvim-treesitter/nvim-treesitter'
+merged = false
+
+# 検索
+[[plugins]]
+repo = 'nvim-lua/plenary.nvim'
+
+[[plugins]]
+repo = 'nvim-telescope/telescope.nvim'
+
+# Git の変更箇所を行の左に表示
+[[plugins]]
+repo = 'lewis6991/gitsigns.nvim'

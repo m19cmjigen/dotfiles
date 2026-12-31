@@ -3,6 +3,7 @@
 ## setup
 ```
 $ git clone https://github.com/m19cmjigen/dotfiles.git
+$ cd dotfiles
 $ ./scripts/bootstrap
 ```
 
@@ -18,6 +19,3 @@ $ brew install jdtls ripgrep
 1. `nvim/plugins.toml` に追加して保存する
 2. Neovim を再起動し、`:DppInstall` を実行する
 3. もう一度再起動する
-
-## TODO
-* wgetなどのコマンドがないときに、自動インストール or エラーハンドリング 
